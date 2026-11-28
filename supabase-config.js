@@ -1,10 +1,10 @@
 /*
   Save the Heart — Supabase connection
 
-  Replace the two values below after creating your Supabase project.
-  Use the public anon / publishable key only. Never put a service_role key here.
+  Configured for the Save the Organ project.
+  Use a public anon / publishable key only. Never put a secret or service_role key here.
 */
 window.SAVE_THE_HEART_SUPABASE = {
-  url: 'https://YOUR_PROJECT_REF.supabase.co',
-  anonKey: 'YOUR_SUPABASE_ANON_KEY'
+  url: 'https://vvudqqpvvrmhqueygwsh.supabase.co',
+  anonKey: 'sb_publishable_VT141IXpdBFUQCUN7h6Euw__4FoiIR8'
 };
