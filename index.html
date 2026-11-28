@@ -185,6 +185,12 @@
     .question-card { grid-area: question; min-height: 0; padding: clamp(20px, 4vw, 36px); border: 2px solid #d5e7fa; border-radius: 24px; background: linear-gradient(145deg, #ffffff 0%, #f5fbff 62%, #f8f2ff 100%); box-shadow: inset 0 0 0 5px rgba(255,255,255,.65); }
     .question-topline { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--ink-soft); font-size: .82rem; font-weight: 800; }
     .question-counter { color: #266ecd; }
+    .question-timer { margin-top: 18px; padding: 10px 13px; border: 1px solid #b9dff5; border-radius: 14px; background: #eaf8ff; }
+    .timer-label { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #225585; font-size: .88rem; font-weight: 850; }
+    .timer-label b { color: #176ac1; font-size: 1.1rem; }
+    .timer-track { height: 8px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: #cfe9f8; }
+    .timer-track span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #30c7a1, #5baaf2); transition: width .2s linear; }
+    .question-timer.urgent { border-color: #ffb3b9; background: #fff0f0; } .question-timer.urgent .timer-label b { color: #d73251; } .question-timer.urgent .timer-track span { background: linear-gradient(90deg, #ff7c77, #ed405f); }
     .topic-pill { padding: 6px 9px; color: #ad4c08; border-radius: 999px; background: #fff0ce; font-size: .7rem; }
     .question-card h2 { margin: 22px 0 25px; max-width: 720px; font-size: clamp(1.38rem, 3vw, 2.05rem); line-height: 1.2; letter-spacing: -.035em; }
     .question-diagram { max-width: 440px; margin: 0 auto 24px; padding: 12px; border: 2px solid #cee6f4; border-radius: 20px; background: #f2fbff; }
@@ -358,7 +364,7 @@
             <div class="feature-row" aria-label="Game features">
               <div class="feature"><strong>♥ 10 lives per level</strong>Lives refill at each new level.</div>
               <div class="feature"><strong>✦ Four levels</strong>10 questions for each organ.</div>
-              <div class="feature"><strong>✦ Learn &amp; play</strong>Review the correct answer after a miss.</div>
+              <div class="feature"><strong>⏱ 15 seconds</strong>Answer each question before time runs out.</div>
             </div>
             <section class="leaderboard-card compact" aria-labelledby="welcome-leaderboard-title">
               <div class="leaderboard-head"><div class="leaderboard-title"><span class="trophy" aria-hidden="true">🏆</span><div><h2 id="welcome-leaderboard-title">Shared leaderboard</h2><p>Top 10 pulse protectors</p></div></div><button class="refresh-board" id="welcome-refresh-btn" type="button">↻ Refresh</button></div>
@@ -407,6 +413,7 @@
           <div class="play-area">
             <div class="question-card">
               <div class="question-topline"><span class="question-counter" id="question-counter">Question 1 of 10</span><span class="topic-pill" id="question-level-copy">Level 1 challenge</span></div>
+              <div class="question-timer" id="question-timer" role="timer" aria-label="Time left: 15 seconds"><div class="timer-label"><span>⏱ Time left</span><b id="timer-value">15s</b></div><div class="timer-track" aria-hidden="true"><span id="timer-bar"></span></div></div>
               <h2 id="question-title">Your question will appear here.</h2>
               <div class="question-diagram" id="question-diagram" hidden></div>
               <div class="answers" id="answers" aria-label="Answer choices"></div>
@@ -457,6 +464,7 @@
       'use strict';
       const QUESTIONS_PER_LEVEL = 10;
       const LIVES_PER_LEVEL = 10;
+      const QUESTION_TIME_MS = 15000;
       const LEVELS = [
         { name: 'Heart Rescue', organ: 'Heart', label: 'Heart · Questions 1–10', patrol: 'Keep the heart shining through every answer.', asset: 'assets/heart-mascot-ai.png', sadAsset: 'assets/heart-mascot-sad-ai.png', crop: 'single' },
         { name: 'Renal Rescue', organ: 'Renal', label: 'Renal · Questions 11–20', patrol: 'Guide the kidneys through the renal mission.', asset: 'assets/renal-mascot-pair-ai.png', crop: 'pair-square' },
@@ -482,6 +490,9 @@
       let game = {};
       let toastTimer;
       let advanceTimer;
+      let questionTick;
+      let questionTimeout;
+      let questionDeadline = 0;
       let soundEnabled = true;
       let musicEnabled = true;
       let audioContext;
@@ -505,7 +516,7 @@
         };
       }
       function validBank(bank) { return Array.isArray(bank) && bank.length === QUESTIONS_PER_LEVEL * LEVELS.length && bank.every(q => q && String(q.question || '').trim() && Array.isArray(q.answers) && q.answers.length === 4 && q.answers.every(a => String(a).trim())); }
-      function showScreen(id) { screens.forEach(screen => $(screen).classList.toggle('active', screen === id)); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      function showScreen(id) { screens.forEach(screen => $(screen).classList.toggle('active', screen === id)); if (id !== 'game-screen') window.scrollTo({ top: 0, behavior: 'smooth' }); }
       function showToast(message) { const node = $('toast'); node.textContent = message; node.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('show'), 2800); }
       function levelFor(index) { return Math.min(LEVELS.length - 1, Math.floor(index / QUESTIONS_PER_LEVEL)); }
       function cleanPlayerName(value) { return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 24); }
@@ -667,13 +678,33 @@
         }, 940);
       }
 
+      function stopQuestionTimer() {
+        clearInterval(questionTick); clearTimeout(questionTimeout);
+        questionTick = undefined; questionTimeout = undefined;
+      }
+      function updateQuestionTimer() {
+        if (game.answered) return;
+        const remaining = Math.max(0, questionDeadline - Date.now());
+        const seconds = Math.ceil(remaining / 1000);
+        $('timer-value').textContent = `${seconds}s`;
+        $('timer-bar').style.width = `${(remaining / QUESTION_TIME_MS) * 100}%`;
+        $('question-timer').classList.toggle('urgent', seconds <= 5);
+        $('question-timer').setAttribute('aria-label', `Time left: ${seconds} seconds`);
+        if (remaining <= 0) selectAnswer(null);
+      }
+      function startQuestionTimer() {
+        stopQuestionTimer(); questionDeadline = Date.now() + QUESTION_TIME_MS;
+        updateQuestionTimer();
+        questionTick = window.setInterval(updateQuestionTimer, 200);
+        questionTimeout = window.setTimeout(() => selectAnswer(null), QUESTION_TIME_MS);
+      }
       function beginGame() {
         if (!validBank(questionBank)) { showToast('The question bank is unavailable. Please contact the organizer.'); return; }
         const playerName = cleanPlayerName($('player-name').value);
         if (!playerName) { showToast('Enter a player nickname before starting.'); $('player-name').focus(); return; }
         $('player-name').value = playerName;
         localStorage.setItem(PLAYER_NAME_KEY, playerName);
-        clearTimeout(advanceTimer);
+        clearTimeout(advanceTimer); stopQuestionTimer();
         clearTimeout(reactionTimer); $('reaction-overlay').className = 'reaction-overlay'; $('reaction-overlay').setAttribute('aria-hidden', 'true');
         game = { index: 0, score: 0, correct: 0, streak: 0, energy: LIVES_PER_LEVEL, answered: false, playerName, mistakesByLevel: Array(LEVELS.length).fill(0) };
         showScreen('game-screen'); renderQuestion(); startBackgroundMusic();
@@ -686,7 +717,7 @@
         $('game-mascot').alt = `${level.organ} mascot ${state}`;
       }
       function renderQuestion() {
-        clearTimeout(advanceTimer);
+        clearTimeout(advanceTimer); stopQuestionTimer();
         const q = questionBank[game.index];
         const level = levelFor(game.index);
         $('question-counter').textContent = `Question ${game.index + 1} of ${questionBank.length}`;
@@ -715,9 +746,15 @@
         $('game-heart').classList.remove('celebrate', 'hurt');
         setActiveMascot();
         game.answered = false; updateHud();
+        if (window.matchMedia('(max-width: 790px)').matches) document.querySelector('.question-card').scrollIntoView({ block: 'start', behavior: 'auto' });
+        startQuestionTimer();
       }
       function selectAnswer(selected) {
         if (game.answered) return;
+        const timedOut = selected === null || Date.now() >= questionDeadline;
+        if (timedOut) selected = null;
+        stopQuestionTimer();
+        if (timedOut) { $('timer-value').textContent = '0s'; $('timer-bar').style.width = '0%'; $('question-timer').classList.add('urgent'); $('question-timer').setAttribute('aria-label', 'Time is up'); }
         game.answered = true;
         const q = questionBank[game.index]; const correct = selected === q.correct;
         const choices = [...document.querySelectorAll('.answer')];
@@ -726,9 +763,9 @@
           game.correct += 1; game.streak += 1;
           const points = 100 + Math.max(0, game.streak - 1) * 25;
           game.score += points; animateHeart('celebrate'); playCorrectSound(); triggerReaction('correct', points);
-        } else { game.streak = 0; game.energy = Math.max(0, game.energy - 1); game.mistakesByLevel[levelFor(game.index)] += 1; animateHeart('hurt'); playWrongSound(); triggerReaction('wrong'); }
+        } else { game.streak = 0; game.energy = Math.max(0, game.energy - 1); game.mistakesByLevel[levelFor(game.index)] += 1; animateHeart('hurt'); playWrongSound(); triggerReaction('wrong'); if (timedOut) { $('reaction-title').textContent = "TIME'S UP!"; $('reaction-detail').textContent = 'No answer in 15 seconds — 1 life lost.'; } }
         const feedback = $('feedback'); feedback.className = `feedback show ${correct ? 'good' : 'bad'}`;
-        $('feedback-icon').textContent = correct ? '✓' : '!'; $('feedback-title').textContent = correct ? 'Excellent pulse check!' : 'Keep the mission moving.';
+        $('feedback-icon').textContent = correct ? '✓' : '!'; $('feedback-title').textContent = timedOut ? "Time's up!" : correct ? 'Excellent pulse check!' : 'Keep the mission moving.';
         $('feedback-copy').textContent = correct ? q.explanation : `Correct answer: ${String.fromCharCode(65 + q.correct)}. ${q.answers[q.correct]} — ${q.explanation}`;
         const lastQuestion = game.index === questionBank.length - 1;
         const delay = correct ? 1100 : 4000;
@@ -752,7 +789,7 @@
         $('energy-value').textContent = `♥ ${game.energy ?? LIVES_PER_LEVEL}/${LIVES_PER_LEVEL}`;
         const percent = Math.round(((game.energy ?? LIVES_PER_LEVEL) / LIVES_PER_LEVEL) * 100); $('energy-percent').textContent = `${percent}%`; $('energy-bar').style.width = `${percent}%`;
       }
-      function nextQuestion() { clearTimeout(advanceTimer); if (game.index >= questionBank.length - 1) return finishGame(); game.index += 1; if (game.index % QUESTIONS_PER_LEVEL === 0) game.energy = LIVES_PER_LEVEL; renderQuestion(); }
+      function nextQuestion() { clearTimeout(advanceTimer); stopQuestionTimer(); if (game.index >= questionBank.length - 1) return finishGame(); game.index += 1; if (game.index % QUESTIONS_PER_LEVEL === 0) game.energy = LIVES_PER_LEVEL; renderQuestion(); }
       function renderFinalOrgans(allShining, criticalLevel) {
         const root = $('result-organs'); root.replaceChildren();
         LEVELS.forEach((level, index) => {
@@ -766,7 +803,7 @@
         });
       }
       function finishGame() {
-        clearTimeout(advanceTimer);
+        clearTimeout(advanceTimer); stopQuestionTimer();
         clearTimeout(reactionTimer); $('reaction-overlay').className = 'reaction-overlay'; $('reaction-overlay').setAttribute('aria-hidden', 'true');
         stopBackgroundMusic();
         $('result-score').textContent = game.score; $('result-correct').textContent = `${game.correct}/${questionBank.length}`; $('result-energy').textContent = `${game.energy}/${LIVES_PER_LEVEL}`;
