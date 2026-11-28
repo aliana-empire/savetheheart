@@ -46,3 +46,24 @@ window.ORGAN_QUESTIONS = [
   [answers[0], answers[correct]] = [answers[correct], answers[0]];
   return {question: row[0], answers, correct, explanation: row[5], tag: ['Heart','Renal','Lungs','Brain'][Math.floor(index / 10)] + ' mission'};
 });
+
+// Preserve the original questions for non-destructive migration of saved banks.
+window.ORGAN_LABELING_PREVIOUS = {};
+const labelingReplacements = [
+  { index: 8, diagram: 'membrane', answers: ['Plasma membrane', 'Nucleus', 'Mitochondrion', 'Cytosol'], explanation: 'The plasma membrane is the flexible outer boundary of the cell. (Lecture 2, slides 4 and 6)' },
+  { index: 12, diagram: 'nucleus', answers: ['Golgi apparatus', 'Nucleus', 'Lysosome', 'Plasma membrane'], explanation: 'The nucleus contains the cell’s chromosomes. (Lecture 2, slides 4 and 32)' },
+  { index: 15, diagram: 'mitochondrion', answers: ['Nucleus', 'Ribosome', 'Mitochondrion', 'Cell membrane'], explanation: 'Mitochondria help produce ATP during cellular respiration. (Lecture 2, slide 30)' },
+  { index: 28, diagram: 'epidermis', answers: ['Hypodermis', 'Dermis', 'Adipose tissue', 'Epidermis'], explanation: 'The epidermis is the thin epithelial outer layer of the skin. (Lecture 4, slide 4)' },
+  { index: 38, diagram: 'dermis', answers: ['Dermis', 'Epidermis', 'Hypodermis', 'Stratum corneum'], explanation: 'The dermis is the layer of skin beneath the epidermis. (Lecture 4, slides 4 and 9)' }
+];
+labelingReplacements.forEach(({ index, diagram, answers, explanation }) => {
+  window.ORGAN_LABELING_PREVIOUS[index] = window.ORGAN_QUESTIONS[index];
+  window.ORGAN_QUESTIONS[index] = {
+    question: 'Label the structure indicated by the arrow in the diagram.',
+    answers,
+    correct: { membrane: 0, nucleus: 1, mitochondrion: 2, epidermis: 3, dermis: 0 }[diagram],
+    explanation,
+    tag: ['Heart', 'Renal', 'Lungs', 'Brain'][Math.floor(index / 10)] + ' · Labeling',
+    diagram
+  };
+});
