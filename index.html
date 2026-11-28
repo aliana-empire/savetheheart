@@ -349,7 +349,6 @@
             <p class="lead">A cheerful four-mission quiz adventure for exploring anatomy and physiology. Protect the heart, kidneys, lungs, and brain through every challenge.</p>
             <div class="cta-row">
               <button class="btn btn-primary" id="start-btn">Start organ rescue <span aria-hidden="true">→</span></button>
-              <button class="btn btn-ghost" id="open-editor-btn">⚙ Edit question bank</button>
             </div>
             <div class="player-join">
               <label for="player-name">Player nickname</label>
@@ -359,7 +358,7 @@
             <div class="feature-row" aria-label="Game features">
               <div class="feature"><strong>♥ 10 lives per level</strong>Lives refill at each new level.</div>
               <div class="feature"><strong>✦ Four levels</strong>10 questions for each organ.</div>
-              <div class="feature"><strong>↥ Export / import</strong>Keep a backup of questions.</div>
+              <div class="feature"><strong>✦ Learn &amp; play</strong>Review the correct answer after a miss.</div>
             </div>
             <section class="leaderboard-card compact" aria-labelledby="welcome-leaderboard-title">
               <div class="leaderboard-head"><div class="leaderboard-title"><span class="trophy" aria-hidden="true">🏆</span><div><h2 id="welcome-leaderboard-title">Shared leaderboard</h2><p>Top 10 pulse protectors</p></div></div><button class="refresh-board" id="welcome-refresh-btn" type="button">↻ Refresh</button></div>
@@ -438,35 +437,12 @@
             <ol class="leaderboard-list" id="result-leaderboard-list" aria-label="Shared leaderboard scores"></ol>
             <p class="leaderboard-status" id="result-leaderboard-status" role="status">Saving your score…</p>
           </section>
-          <div class="result-actions"><button class="btn btn-primary" id="play-again-btn">Rescue again <span aria-hidden="true">↻</span></button><button class="btn btn-ghost" id="home-btn" type="button">⌂ Home</button><button class="btn btn-ghost" id="result-editor-btn">Edit questions</button></div>
+          <div class="result-actions"><button class="btn btn-primary" id="play-again-btn">Rescue again <span aria-hidden="true">↻</span></button><button class="btn btn-ghost" id="home-btn" type="button">⌂ Home</button></div>
         </div>
       </section>
     </main>
   </div>
 
-  <div class="modal" id="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-title">
-    <section class="editor">
-      <header class="editor-head"><div><h2 id="editor-title">Question Bank Studio</h2><p>Update your approved questions here. Changes stay on this browser until you export them.</p></div><button class="icon-btn" id="close-editor-btn" aria-label="Close question editor">×</button></header>
-      <div class="editor-body">
-        <aside class="question-list" id="question-list" aria-label="Question list"></aside>
-        <div class="form-area">
-          <div class="form-grid">
-            <div class="field full"><label for="edit-question">Question</label><textarea id="edit-question" placeholder="Write your approved question here."></textarea></div>
-            <div class="field"><label for="answer-0">Option A</label><input id="answer-0" type="text"></div>
-            <div class="field"><label for="answer-1">Option B</label><input id="answer-1" type="text"></div>
-            <div class="field"><label for="answer-2">Option C</label><input id="answer-2" type="text"></div>
-            <div class="field"><label for="answer-3">Option D</label><input id="answer-3" type="text"></div>
-            <div class="field"><label for="correct-answer">Correct option</label><select id="correct-answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div>
-            <div class="field"><label for="question-tag">Topic label (optional)</label><input id="question-tag" type="text" placeholder="e.g., Cardiovascular system"></div>
-            <div class="field full"><label for="edit-diagram">Labeling diagram (optional)</label><select id="edit-diagram"><option value="">No diagram</option><option value="membrane">Cell: plasma membrane</option><option value="nucleus">Cell: nucleus</option><option value="mitochondrion">Cell: mitochondrion</option><option value="epidermis">Skin: epidermis</option><option value="dermis">Skin: dermis</option></select></div>
-            <div class="field full"><label for="edit-explanation">Explanation / feedback</label><textarea id="edit-explanation" placeholder="Explain why the answer is correct."></textarea></div>
-          </div>
-          <p class="editor-helper">This Organ Rescue version uses exactly 40 questions: 10 each for Heart, Renal, Lungs, and Brain. Update the text, choices and feedback, then use <strong>Export JSON</strong> as a backup.</p>
-        </div>
-      </div>
-      <footer class="editor-foot"><div class="editor-foot-left"><button class="btn btn-ghost btn-small" id="export-btn">↥ Export JSON</button><label class="btn btn-ghost btn-small import-label">↓ Import JSON<input type="file" id="import-input" accept="application/json,.json"></label><button class="btn btn-danger btn-small" id="reset-btn">Reset demo bank</button></div><div class="editor-foot-right"><button class="btn btn-ghost btn-small" id="cancel-editor-btn">Cancel</button><button class="btn btn-mint btn-small" id="save-editor-btn">Save question bank</button></div></footer>
-    </section>
-  </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="reaction-overlay" id="reaction-overlay" aria-live="assertive" aria-atomic="true" aria-hidden="true">
     <span class="reaction-particle p1" aria-hidden="true"></span><span class="reaction-particle p2" aria-hidden="true"></span><span class="reaction-particle p3" aria-hidden="true"></span><span class="reaction-particle p4" aria-hidden="true"></span>
@@ -479,7 +455,6 @@
   <script>
     (() => {
       'use strict';
-      const STORAGE_KEY = 'saveTheOrgan.questionBank.bhs405.v1';
       const QUESTIONS_PER_LEVEL = 10;
       const LIVES_PER_LEVEL = 10;
       const LEVELS = [
@@ -503,9 +478,7 @@
         explanation: 'This is placeholder feedback. Replace it with an explanation approved for your course content.'
       }; });
       const defaultBank = Array.isArray(window.ORGAN_QUESTIONS) && window.ORGAN_QUESTIONS.length === 40 ? window.ORGAN_QUESTIONS : placeholderBank;
-      let questionBank = loadBank();
-      let draftBank = [];
-      let activeEditorIndex = 0;
+      const questionBank = defaultBank.map(normalizeQuestion);
       let game = {};
       let toastTimer;
       let advanceTimer;
@@ -519,7 +492,6 @@
       let leaderboardScores = [];
       let leaderboardRequest;
 
-      function clone(value) { return JSON.parse(JSON.stringify(value)); }
       function normalizeQuestion(question, index) {
         const answers = Array.isArray(question && question.answers) ? question.answers.slice(0, 4).map(a => String(a ?? '').trim()) : [];
         while (answers.length < 4) answers.push('');
@@ -533,32 +505,16 @@
         };
       }
       function validBank(bank) { return Array.isArray(bank) && bank.length === QUESTIONS_PER_LEVEL * LEVELS.length && bank.every(q => q && String(q.question || '').trim() && Array.isArray(q.answers) && q.answers.length === 4 && q.answers.every(a => String(a).trim())); }
-      function loadBank() {
-        try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          if (validBank(saved)) {
-            const previous = window.ORGAN_LABELING_PREVIOUS || {};
-            return saved.map((question, index) => {
-              const old = previous[index];
-              const unchanged = old && question.question === old.question && question.correct === old.correct && JSON.stringify(question.answers) === JSON.stringify(old.answers) && question.tag === old.tag && question.explanation === old.explanation && !question.diagram;
-              return normalizeQuestion(unchanged ? defaultBank[index] : question, index);
-            });
-          }
-        } catch (_) { /* fall through to template bank */ }
-        return clone(defaultBank);
-      }
-      function saveBank(bank) { localStorage.setItem(STORAGE_KEY, JSON.stringify(bank)); }
       function showScreen(id) { screens.forEach(screen => $(screen).classList.toggle('active', screen === id)); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       function showToast(message) { const node = $('toast'); node.textContent = message; node.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('show'), 2800); }
       function levelFor(index) { return Math.min(LEVELS.length - 1, Math.floor(index / QUESTIONS_PER_LEVEL)); }
-      function escapeFilename(value) { return value.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'question-bank'; }
       function cleanPlayerName(value) { return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 24); }
       function isSupabaseConfigured() {
         return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(SUPABASE_CONFIG.url || '').replace(/\/$/, '')) &&
           typeof SUPABASE_CONFIG.anonKey === 'string' && SUPABASE_CONFIG.anonKey.length > 30 && !SUPABASE_CONFIG.anonKey.includes('YOUR_');
       }
       function supabaseUrl(path) { return `${String(SUPABASE_CONFIG.url || '').replace(/\/$/, '')}${path}`; }
-      function leaderboardHeaders(extra = {}) { return { apikey: SUPABASE_CONFIG.anonKey, Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`, ...extra }; }
+      function leaderboardHeaders(extra = {}) { const headers = { apikey: SUPABASE_CONFIG.anonKey, ...extra }; if (!SUPABASE_CONFIG.anonKey.startsWith('sb_publishable_')) headers.Authorization = `Bearer ${SUPABASE_CONFIG.anonKey}`; return headers; }
       function updatePlayerState() {
         const state = $('player-state');
         state.textContent = isSupabaseConfigured() ? 'Shared leaderboard' : 'Setup needed';
@@ -712,7 +668,7 @@
       }
 
       function beginGame() {
-        if (!validBank(questionBank)) { showToast('Complete all 40 questions before starting.'); openEditor(); return; }
+        if (!validBank(questionBank)) { showToast('The question bank is unavailable. Please contact the organizer.'); return; }
         const playerName = cleanPlayerName($('player-name').value);
         if (!playerName) { showToast('Enter a player nickname before starting.'); $('player-name').focus(); return; }
         $('player-name').value = playerName;
@@ -775,8 +731,8 @@
         $('feedback-icon').textContent = correct ? '✓' : '!'; $('feedback-title').textContent = correct ? 'Excellent pulse check!' : 'Keep the mission moving.';
         $('feedback-copy').textContent = correct ? q.explanation : `Correct answer: ${String.fromCharCode(65 + q.correct)}. ${q.answers[q.correct]} — ${q.explanation}`;
         const lastQuestion = game.index === questionBank.length - 1;
-        const delay = correct ? 1100 : 15000;
-        $('auto-advance').textContent = correct ? (lastQuestion ? 'Showing your mission report…' : 'Next question starting now…') : (lastQuestion ? 'Your mission report will appear in 15 seconds.' : 'Next question in 15 seconds.');
+        const delay = correct ? 1100 : 9000;
+        $('auto-advance').textContent = correct ? (lastQuestion ? 'Showing your mission report…' : 'Next question starting now…') : (lastQuestion ? 'Your mission report will appear in 9 seconds.' : 'Next question in 9 seconds.');
         clearTimeout(advanceTimer);
         advanceTimer = window.setTimeout(nextQuestion, delay);
         updateHud();
@@ -825,44 +781,11 @@
         void submitScore();
       }
 
-      function openEditor() { draftBank = clone(questionBank); activeEditorIndex = 0; $('editor-modal').classList.add('open'); document.body.style.overflow = 'hidden'; renderEditor(); }
-      function closeEditor() { $('editor-modal').classList.remove('open'); document.body.style.overflow = ''; }
-      function renderEditor() {
-        activeEditorIndex = Math.min(activeEditorIndex, draftBank.length - 1);
-        const list = $('question-list'); list.replaceChildren();
-        draftBank.forEach((q, index) => { const item = document.createElement('button'); item.type = 'button'; item.className = `question-item ${index === activeEditorIndex ? 'active' : ''}`; item.textContent = `Question ${index + 1}`; const small = document.createElement('small'); small.textContent = q.question || 'Untitled question'; item.appendChild(small); item.addEventListener('click', () => { activeEditorIndex = index; renderEditor(); }); list.appendChild(item); });
-        const q = draftBank[activeEditorIndex];
-        $('edit-question').value = q.question; $('answer-0').value = q.answers[0]; $('answer-1').value = q.answers[1]; $('answer-2').value = q.answers[2]; $('answer-3').value = q.answers[3]; $('correct-answer').value = q.correct; $('question-tag').value = q.tag; $('edit-explanation').value = q.explanation; $('edit-diagram').value = q.diagram || '';
-      }
-      function updateDraft() {
-        const q = draftBank[activeEditorIndex]; if (!q) return;
-        q.question = $('edit-question').value; q.answers = [0,1,2,3].map(i => $(`answer-${i}`).value); q.correct = Number($('correct-answer').value); q.tag = $('question-tag').value; q.explanation = $('edit-explanation').value; q.diagram = $('edit-diagram').value;
-      }
-      function saveEditor() {
-        updateDraft(); const cleaned = draftBank.map(normalizeQuestion);
-        if (!validBank(cleaned)) { showToast('Keep all 40 questions complete, with four answer options each.'); return; }
-        questionBank = cleaned; saveBank(questionBank); closeEditor(); showToast('Question bank saved on this browser.');
-      }
-      function exportBank() {
-        updateDraft(); const payload = JSON.stringify(draftBank.map(normalizeQuestion), null, 2); const blob = new Blob([payload], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `${escapeFilename('save-the-organ-question-bank')}.json`; link.click(); URL.revokeObjectURL(url); showToast('Question bank export downloaded.');
-      }
-      async function importBank(file) {
-        if (!file) return;
-        try { const imported = JSON.parse(await file.text()); if (!validBank(imported)) throw new Error('invalid'); draftBank = imported.map(normalizeQuestion); activeEditorIndex = 0; renderEditor(); showToast('Question bank imported. Save it to keep changes.'); }
-        catch (_) { showToast('That JSON file is not a complete 40-question Save the Organ bank.'); }
-        finally { $('import-input').value = ''; }
-      }
-
-      $('start-btn').addEventListener('click', beginGame); $('open-editor-btn').addEventListener('click', openEditor); $('result-editor-btn').addEventListener('click', openEditor); $('play-again-btn').addEventListener('click', beginGame); $('next-btn').addEventListener('click', nextQuestion);
+      $('start-btn').addEventListener('click', beginGame); $('play-again-btn').addEventListener('click', beginGame); $('next-btn').addEventListener('click', nextQuestion);
       $('home-btn').addEventListener('click', () => { showScreen('welcome-screen'); void refreshLeaderboard({ silent: true }); });
       $('welcome-refresh-btn').addEventListener('click', () => void refreshLeaderboard()); $('result-refresh-btn').addEventListener('click', () => void refreshLeaderboard());
       $('sound-toggle').addEventListener('click', () => { soundEnabled = !soundEnabled; updateSoundToggle(); if (soundEnabled) playTone(523.25, 0, .11, 'sine', .04); });
       $('music-toggle').addEventListener('click', () => { musicEnabled = !musicEnabled; updateMusicToggle(); if (musicEnabled) startBackgroundMusic(); else stopBackgroundMusic(); });
-      $('close-editor-btn').addEventListener('click', closeEditor); $('cancel-editor-btn').addEventListener('click', closeEditor); $('save-editor-btn').addEventListener('click', saveEditor); $('export-btn').addEventListener('click', exportBank); $('import-input').addEventListener('change', e => importBank(e.target.files[0]));
-      ['edit-question','answer-0','answer-1','answer-2','answer-3','correct-answer','question-tag','edit-explanation','edit-diagram'].forEach(id => $(id).addEventListener('input', updateDraft));
-      $('reset-btn').addEventListener('click', () => { if (confirm('Reset the editor to the original 40 BHS405 questions? Your saved bank will not change until you press Save question bank.')) { draftBank = clone(defaultBank); activeEditorIndex = 0; renderEditor(); showToast('Original BHS405 questions restored in the editor.'); } });
-      $('editor-modal').addEventListener('click', event => { if (event.target === $('editor-modal')) closeEditor(); });
-      document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('editor-modal').classList.contains('open')) closeEditor(); });
       $('player-name').value = cleanPlayerName(localStorage.getItem(PLAYER_NAME_KEY));
       updateSoundToggle(); updateMusicToggle(); updatePlayerState(); void refreshLeaderboard();
       window.setInterval(() => {
