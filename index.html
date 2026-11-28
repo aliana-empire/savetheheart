@@ -756,8 +756,8 @@
         $('feedback-icon').textContent = correct ? '✓' : '!'; $('feedback-title').textContent = correct ? 'Excellent pulse check!' : 'Keep the mission moving.';
         $('feedback-copy').textContent = correct ? q.explanation : `Correct answer: ${String.fromCharCode(65 + q.correct)}. ${q.answers[q.correct]} — ${q.explanation}`;
         const lastQuestion = game.index === questionBank.length - 1;
-        const delay = correct ? 1100 : 8000;
-        $('auto-advance').textContent = correct ? (lastQuestion ? 'Showing your mission report…' : 'Next question starting now…') : (lastQuestion ? 'Your mission report will appear in 8 seconds.' : 'Next question in 8 seconds.');
+        const delay = correct ? 1100 : 15000;
+        $('auto-advance').textContent = correct ? (lastQuestion ? 'Showing your mission report…' : 'Next question starting now…') : (lastQuestion ? 'Your mission report will appear in 15 seconds.' : 'Next question in 15 seconds.');
         clearTimeout(advanceTimer);
         advanceTimer = window.setTimeout(nextQuestion, delay);
         updateHud();
